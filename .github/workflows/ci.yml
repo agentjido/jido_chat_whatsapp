@@ -25,7 +25,27 @@ jobs:
       otp_versions: '["27", "28"]'
       elixir_versions: '["1.18", "1.19", "1.20"]'
       credo_command: mix credo --min-priority higher
-      validate_hex_package: true
-      hex_package_command: MIX_ENV=prod mix hex.build
+      # This branch uses an immutable Jido Chat Git revision.
+      validate_hex_package: false
       docs_command: mix docs -f html
       test_command: mix test
+
+  preview-build:
+    name: Build Git-based preview
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      MIX_ENV: prod
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: erlef/setup-beam@fc68ffb90438ef2936bbb3251622353b3dcb2f93 # v1.24.0
+        with:
+          otp-version: "28.3"
+          elixir-version: "1.19.5"
+      - name: Compile the preview with its locked dependencies
+        run: |
+          mix local.hex --force
+          mix local.rebar --force
+          mix deps.get --check-locked
+          mix compile --warnings-as-errors

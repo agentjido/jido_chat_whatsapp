@@ -21,6 +21,10 @@ Changed files:
 - `mix.lock`
 - `docs/v3-upgrade-validation.md`
 
+The branch CI compiles the locked Git-based preview in production mode. Hex
+publication requires a Jido Chat v3 release on Hex and a successful package
+build after the adapter uses that release.
+
 ## Checks
 
 Checks ran in an isolated copy made from the starting revision.
