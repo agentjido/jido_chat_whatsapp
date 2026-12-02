@@ -58,6 +58,7 @@ defmodule Jido.Chat.WhatsApp.MixProject do
 
   defp deps do
     [
+      {:mdex, "~> 0.15.0", override: true},
       {:jido_chat, github: "agentjido/jido_chat", ref: "c0e1cf36e3ae3ca205427f8aa992951458915425"},
       {:amarula, "~> 0.6.0"},
       {:earmark_parser, "~> 1.4.46"},
