@@ -63,6 +63,7 @@ defmodule Jido.Chat.WhatsApp.MixProject do
   defp deps do
     [
       chat_dependency(),
+      {:mdex, "~> 0.15.0", override: true},
       {:amarula, "~> 0.5.0"},
       {:protobuf, "~> 0.17.0"},
       {:zoi, "~> 0.19.0"},
