@@ -96,7 +96,7 @@ defmodule Jido.Chat.WhatsApp.RuntimeTest do
     ref = Process.monitor(GenServer.whereis(state.conn))
     assert :ok = stop_supervised({:whatsapp_connection_worker, "first"})
     assert_receive {:DOWN, ^ref, :process, _, _}
-    assert Amarula.whereis("first") == nil
+    eventually(fn -> Amarula.whereis("first") == nil end)
     assert Process.whereis(Amarula.Supervisor) == runtime
     assert is_pid(start_listener("first", config))
   end
