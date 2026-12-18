@@ -428,6 +428,22 @@ defmodule Jido.Chat.WhatsApp.AdapterTest do
              )
   end
 
+  test "outbound audio sends retain explicit ptt options" do
+    audio = %{data: "audio-bytes", kind: :audio, filename: "audio.ogg", media_type: "audio/ogg"}
+
+    for ptt <- [true, false, nil] do
+      assert {:ok, _response} =
+               Adapter.send_file("15551234567@s.whatsapp.net", audio,
+                 conn: self(),
+                 transport: MockTransport,
+                 ptt: ptt
+               )
+
+      assert_receive {:send_media, _, "15551234567@s.whatsapp.net", :audio, "audio-bytes", opts}
+      assert Keyword.fetch(opts, :ptt) == if(is_nil(ptt), do: :error, else: {:ok, ptt})
+    end
+  end
+
   test "edit, delete, reaction, and typing delegate to transport" do
     assert {:ok, edited} =
              Adapter.edit_message("15551234567@s.whatsapp.net", "msg-1", "fixed",

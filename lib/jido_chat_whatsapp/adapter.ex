@@ -693,6 +693,7 @@ defmodule Jido.Chat.WhatsApp.Adapter do
           width: media_value(reference, metadata, [:width, "width"]),
           height: media_value(reference, metadata, [:height, "height"]),
           seconds: media_value(reference, metadata, [:seconds, "seconds", :duration, "duration"]),
+          ptt: media_ptt(reference, metadata),
           file_name: media_value(reference, metadata, [:file_name, "file_name", :filename, "filename"]),
           url: media_value(reference, metadata, [:url, "url"]),
           direct_path: media_value(reference, metadata, [:direct_path, "direct_path"]),
@@ -706,6 +707,13 @@ defmodule Jido.Chat.WhatsApp.Adapter do
   end
 
   defp media_value(reference, metadata, keys), do: map_get(metadata, keys) || map_get(reference, keys)
+
+  defp media_ptt(reference, metadata) do
+    Enum.find(
+      [Map.get(metadata, :ptt), Map.get(metadata, "ptt"), Map.get(reference, :ptt), Map.get(reference, "ptt")],
+      &is_boolean/1
+    )
+  end
 
   defp media_type_value(reference, metadata) do
     keys = [:mimetype, "mimetype", :media_type, "media_type"]
