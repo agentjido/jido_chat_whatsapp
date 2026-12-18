@@ -109,6 +109,80 @@ defmodule Jido.Chat.WhatsApp.MediaReferenceTest do
     end
   end
 
+  test "linked-device ingress carries audio roles through serialized events and private downloads" do
+    profile = "audio-roles"
+    conn = protocol(profile, :crypto.strong_rand_bytes(32))
+
+    start_worker(%{profile: profile, conn: conn, test_pid: self(), sync_history: false},
+      bridge_id: "audio-media",
+      sink_mfa: sink(:ingress),
+      transport: Transport
+    )
+
+    assert_receive {:receiver, receiver}
+
+    audio_cases =
+      for mime <- ["audio/ogg", nil],
+          {ptt, role} <- [{true, :voice_note}, {false, :audio_file}, {nil, :audio_file}],
+          do: {:audio, :audio, mime, ptt, role}
+
+    cases = audio_cases ++ [{:image, :image, "image/jpeg", nil, nil}, {:document, :file, "audio/ogg", nil, nil}]
+
+    for {{provider_kind, kind, mime, ptt, role}, index} <- Enum.with_index(cases) do
+      content =
+        struct!(
+          Amarula.Content.Media,
+          Map.merge(payload(provider_kind).content, %{mimetype: mime, ptt: ptt, seconds: 9})
+        )
+
+      msg =
+        message(
+          id: "media-#{index}",
+          type: :media,
+          raw: %{private_key: "private-raw-value", connection: self()},
+          channel: "15550001@s.whatsapp.net",
+          from: "15550002@s.whatsapp.net",
+          timestamp: 1_700_000_000,
+          content: content
+        )
+
+      send(receiver, {:amarula, :messages_upsert, %{messages: [msg]}})
+      assert_receive {:ingress, %EventEnvelope{event_type: :message, payload: incoming} = envelope}, 1_000
+      assert incoming.external_message_id == msg.id
+      assert [%Jido.Chat.Media{kind: ^kind, audio_role: ^role, media_type: ^mime, duration: 9} = media] = incoming.media
+      assert "whatsapp://media/v1/" <> _ = media.url
+      assert media.metadata == %{file_id: media.url}
+
+      serialized = EventEnvelope.to_map(envelope)
+      encoded = Jason.encode!(serialized)
+      public = Jason.decode!(encoded)
+      assert [entry] = public["payload"]["media"]
+      assert entry["kind"] == Atom.to_string(kind)
+      assert entry["audio_role"] == if(role, do: Atom.to_string(role))
+      assert entry["media_type"] == mime
+      assert entry["duration"] == 9
+      assert entry["url"] == media.url
+
+      refute encoded =~ "private-download-path"
+      refute encoded =~ "private-raw-value"
+      refute encoded =~ "media_key"
+      refute encoded =~ "file_sha256"
+      refute encoded =~ "file_enc_sha256"
+      refute encoded =~ "private_key"
+      refute encoded =~ "Amarula"
+      refute encoded =~ inspect(self())
+
+      assert %Jido.Chat.Media{kind: ^kind, audio_role: ^role} = Jido.Chat.Media.new(entry)
+
+      restored = EventEnvelope.from_map(serialized)
+      assert [%Jido.Chat.Media{kind: ^kind, audio_role: ^role, url: reference}] = restored.payload.media
+      assert {:ok, "downloaded bytes"} = Adapter.fetch_media(reference, conn: conn, transport: Transport)
+      assert_received {:download, %Amarula.Content.Media{kind: ^provider_kind, ptt: ^ptt, seconds: 9} = descriptor}
+      assert descriptor.media_key == content.media_key
+      assert descriptor.file_enc_sha256 == content.file_enc_sha256
+    end
+  end
+
   test "missing sender and missing or malformed timestamps cannot add nested raw facts" do
     conn = protocol("missing-facts", :crypto.strong_rand_bytes(32))
 
@@ -140,6 +214,21 @@ defmodule Jido.Chat.WhatsApp.MediaReferenceTest do
       assert {:error, :invalid_media_reference} = Adapter.fetch_media(reference, conn: wrong, transport: Transport)
       refute_received {:download, _}
     end
+  end
+
+  test "previously sealed media descriptors without ptt remain downloadable" do
+    secret = :crypto.strong_rand_bytes(32)
+    conn = protocol("legacy-audio", secret)
+
+    descriptor =
+      Amarula.Content.Media
+      |> struct!(payload(:audio).content)
+      |> Map.delete(:ptt)
+
+    assert {:ok, reference} = AmarulaClient.media_reference(conn, descriptor)
+    assert {:ok, "downloaded bytes"} = Adapter.fetch_media(reference, conn: conn, transport: Transport)
+    assert_received {:download, %Amarula.Content.Media{kind: :audio, ptt: nil} = restored}
+    assert restored.media_key == descriptor.media_key
   end
 
   test "malformed and tampered references never download and missing credentials fail closed" do

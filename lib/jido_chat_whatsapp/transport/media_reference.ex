@@ -36,7 +36,8 @@ defmodule Jido.Chat.WhatsApp.Transport.MediaReference do
          <<131, format, _::binary>> when format != 80 <- plaintext,
          {%Amarula.Content.Media{} = media, used} <- :erlang.binary_to_term(plaintext, [:safe, :used]),
          true <- used == byte_size(plaintext) do
-      {:ok, media}
+      # References sealed before Amarula 0.6.4 have no ptt field.
+      {:ok, Map.put_new(media, :ptt, nil)}
     else
       _ -> {:error, :invalid_media_reference}
     end

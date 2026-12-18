@@ -139,6 +139,80 @@ defmodule Jido.Chat.WhatsApp.MessageTest do
     assert [%{kind: :image, filename: "photo.png", media_type: nil}] = attrs.media
   end
 
+  test "normalized audio content preserves the ptt flag and classifies roles independently of MIME" do
+    for mimetype <- ["audio/ogg", nil],
+        {ptt, role} <- [{true, :voice_note}, {false, :audio_file}, {nil, :audio_file}] do
+      content =
+        Amarula.Content.Media.from_proto(:audio, %Amarula.Protocol.Proto.Message.AudioMessage{
+          mimetype: mimetype,
+          ptt: ptt,
+          seconds: 9
+        })
+
+      msg =
+        message(
+          id: "audio-1",
+          channel: Address.pn("15551234567"),
+          from: Address.pn("15557654321"),
+          type: :media,
+          content: content
+        )
+
+      payload = Message.to_payload(msg)
+      assert payload.content.ptt === ptt
+      assert {:ok, attrs} = Message.incoming_attrs(payload)
+      assert [%{kind: :audio, audio_role: ^role, media_type: ^mimetype, duration: 9}] = attrs.media
+
+      string_content = Map.new(payload.content, fn {key, value} -> {Atom.to_string(key), value} end)
+
+      string_payload = %{
+        "id" => payload.id,
+        "channel_jid" => payload.channel_jid,
+        "from_jid" => payload.from_jid,
+        "type" => "media",
+        "content" => Map.put(string_content, "kind", "audio")
+      }
+
+      assert {:ok, attrs} = Message.incoming_attrs(string_payload)
+      assert [%{kind: :audio, audio_role: ^role, media_type: ^mimetype, duration: 9}] = attrs.media
+    end
+  end
+
+  test "absent ptt defaults to audio file for atom and string keys" do
+    for content <- [%{kind: :audio}, %{"kind" => "audio"}] do
+      assert {:ok, attrs} =
+               Message.incoming_attrs(%{
+                 id: "audio-2",
+                 channel_jid: "15551234567@s.whatsapp.net",
+                 from_jid: "15557654321@s.whatsapp.net",
+                 type: :media,
+                 content: content
+               })
+
+      assert [%{kind: :audio, audio_role: :audio_file, media_type: nil}] = attrs.media
+    end
+  end
+
+  test "non-audio media never gets an audio role" do
+    for {provider_kind, kind, mimetype} <- [
+          {:image, :image, "image/jpeg"},
+          {:document, :file, "audio/ogg"}
+        ],
+        ptt <- [nil, true] do
+      assert {:ok, attrs} =
+               Message.incoming_attrs(%{
+                 id: "non-audio",
+                 channel_jid: "15551234567@s.whatsapp.net",
+                 from_jid: "15557654321@s.whatsapp.net",
+                 type: :media,
+                 content: %{kind: provider_kind, mimetype: mimetype, ptt: ptt}
+               })
+
+      assert [%{kind: ^kind, media_type: ^mimetype} = entry] = attrs.media
+      assert entry[:audio_role] == nil
+    end
+  end
+
   test "reaction_event/1 supports map and tuple keys" do
     assert {:ok, %ReactionEvent{} = reaction} =
              Message.reaction_event(%{
