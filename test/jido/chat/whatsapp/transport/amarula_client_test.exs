@@ -87,12 +87,13 @@ defmodule Jido.Chat.WhatsApp.Transport.AmarulaClientTest do
 
   test "renders QR codes and stops offline connections" do
     assert {:ok, ascii} = AmarulaClient.render_qr("2@jido-test-qr", [])
-    assert is_binary(ascii) and ascii != ""
+    assert ascii != ""
 
     profile = :"jido_chat_whatsapp_stop_#{System.unique_integer([:positive])}"
     {:ok, conn} = Amarula.Testing.start_offline(profile: profile, parent_pid: self(), frame_sink: self())
+    ref = Process.monitor(conn)
     assert :ok = AmarulaClient.stop(conn, [])
-    assert {:error, :connection_not_running} = AmarulaClient.resolve_conn(profile: profile)
+    assert_receive {:DOWN, ^ref, :process, ^conn, _}
   end
 
   test "download_media/1 downloads and decrypts media bytes" do

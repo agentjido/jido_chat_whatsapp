@@ -3,6 +3,7 @@ defmodule Jido.Chat.WhatsApp.ConnectionWorker do
   use GenServer
   alias Jido.Chat.WhatsApp.Source
 
+  @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts)
 
   @impl true

@@ -5,7 +5,6 @@ unless Code.ensure_loaded?(Plumbline.APICase) do
     @moduledoc false
     defmacro __using__(_opts), do: quote(do: import(Plumbline.APICase))
     defmacro public_api(_module, _block), do: nil
-    defmacro internal(_module), do: nil
   end
 end
 

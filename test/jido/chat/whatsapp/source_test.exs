@@ -38,6 +38,7 @@ defmodule Jido.Chat.WhatsApp.SourceTest do
     refute Source.key(sales, []) =~ "sales"
   end
 
+  @tag requirement: "stopping the Sensor stops the linked-device connection"
   test "pushes linked-device messages to the Sensor and stops the connection with it" do
     {:ok, sensor} =
       Jido.Chat.Sensor.start_link(

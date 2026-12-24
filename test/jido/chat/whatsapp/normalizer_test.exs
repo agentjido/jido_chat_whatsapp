@@ -72,6 +72,7 @@ defmodule Jido.Chat.WhatsApp.NormalizerTest do
     refute inspect(signal) =~ "secret"
   end
 
+  @tag requirement: "reaction removals are delivered as ReactionRemoved facts"
   test "emits reaction added and removed facts", %{client: client} do
     added = %{type: :reaction, from_jid: @sender, content: %{key: %{jid: @dm, id: "m1"}, emoji: "👍"}}
     removed = %{type: "reaction", from_jid: @sender, content: %{"key" => %{"jid" => @dm, "id" => "m1"}, "emoji" => ""}}
