@@ -7,11 +7,23 @@ defmodule Jido.Chat.WhatsApp.Operations do
   @native ~w(stream_text send_message send_file edit_message delete_message start_typing fetch_metadata fetch_thread get_user download_file add_reaction remove_reaction open_dm)a
   @option_keys ~w(conn connection profile quoted mentions caption seconds ptt ptv view_once file_name filename title status action)a
 
+  # Errors found while preparing a request, before any WhatsApp call.
+  @rejected_before_send [
+    :invalid_stream,
+    :invalid_options,
+    :invalid_file_source,
+    :invalid_resource_reference,
+    :invalid_room
+  ]
+
   @doc false
   @spec invoke(atom(), Client.t(), Jido.Signal.t(), keyword()) :: {:ok, map()} | {:error, term()}
   def invoke(operation, %Client{adapter: Adapter} = client, request, opts)
       when operation in @native and is_list(opts) do
-    call(operation, client, request.data, Keyword.merge(client.config, opts))
+    case call(operation, client, request.data, Keyword.merge(client.config, opts)) do
+      {:error, reason} when reason in @rejected_before_send -> {:error, {:not_attempted, reason}}
+      result -> result
+    end
   rescue
     _ -> {:error, :invalid_request}
   catch

@@ -377,7 +377,8 @@ defmodule Jido.Chat.WhatsApp.TransportPairingCoverageTest do
           assert {:error, %FunctionClauseError{}} = AmarulaClient.download_media(:not_media)
         end)
 
-      assert log =~ "WhatsApp download_media failed: no function clause matching in Amarula.download_media/1"
+      assert log =~ "WhatsApp download_media failed. Error data was redacted."
+      refute log =~ "not_media"
     end
 
     test "download exits are returned as errors" do
@@ -403,7 +404,8 @@ defmodule Jido.Chat.WhatsApp.TransportPairingCoverageTest do
           assert {:error, {:exit, :download_unavailable}} = AmarulaClient.download_media(media)
         end)
 
-      assert log =~ "WhatsApp download_media failed: {:exit, :download_unavailable}"
+      assert log =~ "WhatsApp download_media failed. Error data was redacted."
+      refute log =~ "download_unavailable"
       refute log =~ String.duplicate("k", 32)
     end
   end
