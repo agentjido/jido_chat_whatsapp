@@ -216,13 +216,14 @@ defmodule Jido.Chat.WhatsApp.IdentityLifecycleTest do
   end
 
   test "slow lookup is bounded, coalesced and does not block status or lifecycle" do
-    {worker, parent, session, profile} = worker(%{mode: :blocked}, identity_timeout_ms: 100)
+    # Long enough that a slow runner still sees :pending before the timeout fires.
+    {worker, parent, session, profile} = worker(%{mode: :blocked}, identity_timeout_ms: 1_000)
     open(parent, profile)
     assert_receive {:identity_called, ^session, query}
     monitor = Process.monitor(query)
     assert ConnectionWorker.status(worker).identity_status == :pending
     assert :ok = ConnectionWorker.refresh_identity(worker)
-    assert_receive {:lifecycle, %{event: :identity_updated, identity_error: :timeout, status: :connected}}, 1_000
+    assert_receive {:lifecycle, %{event: :identity_updated, identity_error: :timeout, status: :connected}}, 3_000
     assert_receive {:DOWN, ^monitor, :process, ^query, _}
     refute_receive {:identity_called, ^session, _}
     assert ConnectionWorker.status(worker).identity == nil
