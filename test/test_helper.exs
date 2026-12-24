@@ -1,4 +1,5 @@
-ExUnit.start(exclude: [:live])
+# Coverage instrumentation slows message passing; wait longer before failing.
+ExUnit.start(exclude: [:live], assert_receive_timeout: 1_000)
 
 for env_file <- [".env", ".env.test"], File.exists?(env_file) do
   Dotenvy.source!(env_file)
