@@ -28,6 +28,12 @@ defmodule Jido.Chat.WhatsApp.Transport do
   lifetime. Their loss terminates the listener so its host can restart it. Include
   shared runtime generations and connection owners, not protocol children that
   restart transparently behind a stable handle. Custom transports may omit it.
+
+  The contract carries Amarula data shapes: inbound messages arrive as
+  `%Amarula.Msg{}` lists in `:messages_upsert` and `:history_sync` events, and
+  media callbacks take and return `%Amarula.Content.Media{}`. A custom transport
+  must produce and accept those structs. This shape is stable for the 0.x line; a
+  transport-neutral contract belongs to the Jido Chat V3 adapter.
   """
 
   @type conn :: GenServer.server()
