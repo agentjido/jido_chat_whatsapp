@@ -225,9 +225,12 @@ defmodule Jido.Chat.WhatsApp.Message do
   defp text_for(_type, _content), do: nil
 
   defp media_for(type, content) when type in [:media, "media"] and is_map(content) do
+    kind = content |> map_get([:kind, "kind"]) |> media_kind()
+
     [
       %{
-        kind: content |> map_get([:kind, "kind"]) |> media_kind(),
+        kind: kind,
+        audio_role: audio_role(kind, content),
         media_type:
           content
           |> map_get([:mimetype, "mimetype", :media_type, "media_type"])
@@ -243,6 +246,12 @@ defmodule Jido.Chat.WhatsApp.Message do
   end
 
   defp media_for(_type, _content), do: []
+
+  defp audio_role(:audio, content) do
+    if Map.get(content, :ptt, Map.get(content, "ptt")) == true, do: :voice_note, else: :audio_file
+  end
+
+  defp audio_role(_kind, _content), do: nil
 
   defp media_kind(:document), do: :file
   defp media_kind("document"), do: :file

@@ -86,6 +86,15 @@ configuration, just as they supply the originating Telegram bot token.
 Hosts must still enforce authorization before fetching; reference possession
 does not replace application access checks.
 
+Audio attachments carry the shared Jido Chat `Media.audio_role` classification.
+Amarula 0.6.4 exposes the normalized audio `ptt` flag. A value of `true` maps
+to `:voice_note`. A value of `false` or a missing flag maps to `:audio_file`.
+Both have `kind: :audio`, including when WhatsApp omits the MIME type. The
+classification is independent of the filename, MIME type, and raw protobuf.
+Images and documents have no audio role, including documents with an audio MIME
+type. The public event carries the role alongside safe metadata and the opaque
+reference. Outbound voice-note sends continue to use the explicit `:ptt` option.
+
 The default transport seals the descriptor with AES-256-GCM, a random nonce and
 a domain-separated key derived from the persisted signed identity private key
 and profile. It resolves and validates the descriptor before downloading and
