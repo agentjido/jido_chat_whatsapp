@@ -1,99 +1,151 @@
 # Jido Chat WhatsApp
 
-[![Hex.pm](https://img.shields.io/hexpm/v/jido_chat_whatsapp.svg)](https://hex.pm/packages/jido_chat_whatsapp)
-[![Hex Docs](https://img.shields.io/badge/hex-docs-lightgreen.svg)](https://hexdocs.pm/jido_chat_whatsapp/)
-[![CI](https://github.com/agentjido/jido_chat_whatsapp/actions/workflows/ci.yml/badge.svg)](https://github.com/agentjido/jido_chat_whatsapp/actions/workflows/ci.yml)
-[![License](https://img.shields.io/hexpm/l/jido_chat_whatsapp.svg)](https://github.com/agentjido/jido_chat_whatsapp/blob/main/LICENSE)
-[![Website](https://img.shields.io/badge/website-jido.run-0f172a.svg)](https://jido.run)
-[![Ecosystem](https://img.shields.io/badge/ecosystem-jido.run-0ea5e9.svg)](https://jido.run/ecosystem)
-[![Discord](https://img.shields.io/badge/discord-join-5865F2.svg?logo=discord&logoColor=white)](https://jido.run/discord)
+`jido_chat_whatsapp` connects a WhatsApp linked device to Jido Chat V3. It
+uses Amarula for the provider connection. The package supplies:
 
-`jido_chat_whatsapp` provides the `Jido.Chat.WhatsApp.Adapter` adapter for the public Chat Signal contract.
+- a stateless `Jido.Chat.Adapter` for outbound requests;
+- a push `Jido.Chat.Sensor.Source` for inbound Signals;
+- a supervised linked-device worker;
+- owner-scoped pairing and explicit logout;
+- opaque, client-scoped media references.
 
-## Release status
+The package does not own rooms, agents, routing, or message history. Jido Chat
+owns those functions.
 
-This branch builds on a pinned Jido Chat v3 Git revision. Hex publication waits
-for a Jido Chat v3 release on Hex. Until then, depend on this repository by Git
-commit:
+## Development setup
 
-```elixir
-{:jido_chat_whatsapp, github: "agentjido/jido_chat_whatsapp", ref: "COMMIT"}
+Mix fetches the pinned Jido Chat V3 source. Get dependencies and run the offline suite:
+
+```bash
+mix deps.get
+mix test
+mix quality
 ```
 
-## Link a device
+Live tests are excluded by default.
 
-The adapter acts as a WhatsApp linked device through Amarula. Link an Amarula
-profile once by scanning a QR code in the terminal:
+## Create a client
 
-```sh
-mix jido_chat_whatsapp.pair sales --timeout 180
-```
-
-Amarula keeps the profile's credentials in its own storage. Keep QR data,
-pairing codes, profile storage and credentials out of logs, Signals and source
-control. Phone-code pairing is disabled.
-
-## Send messages
-
-Build an explicit client for one linked profile and call the `Jido.Chat`
-functions. A room ID is a WhatsApp JID, such as `15551234567@s.whatsapp.net`
-or `120363000000000000@g.us`. A bare phone number is treated as a user JID.
+Every connection has an explicit profile. Do not use an application-wide
+default profile.
 
 ```elixir
-client = Jido.Chat.Client.new!(Jido.Chat.WhatsApp.Adapter, id: "sales", config: [profile: "sales"])
+alias Jido.Chat.Client
+alias Jido.Chat.WhatsApp
 
-case Jido.Chat.send_text(client, "15551234567@s.whatsapp.net", "Hello") do
-  {:ok, completed} -> completed.data["result"]["id"]
-  {:error, %Jido.Chat.Error{code: code}} -> {:error, code}
-  {:error, %Jido.Chat.Errors.Contract{code: code}} -> {:error, code}
-end
-```
-
-Each call returns a completion Signal or an error. A `Jido.Chat.Error` carries
-a failure Signal whose `outcome` says whether WhatsApp may have received the
-request: `not_attempted` when no connection was running or the request was
-invalid, and `unknown` when the send itself failed. A
-`Jido.Chat.Errors.Contract` rejects invalid arguments before any work. The client's
-transport resolves the running connection for the profile, so start the
-inbound Source below (or another Amarula connection for the profile) first.
-
-`Jido.Chat.WhatsApp.Transport.AmarulaClient` is the default transport. Pass
-`transport: MyTransport` to `Jido.Chat.Client.new!/2` to use another
-implementation of `Jido.Chat.WhatsApp.Transport`, such as a test double.
-
-## Receive messages
-
-`Jido.Chat.WhatsApp.Source` is a push source for the shared
-`Jido.Chat.Sensor`. The Sensor starts one linked-device connection for the
-client's profile and stops it when the Sensor stops. Supervise the Sensor in
-your application:
-
-```elixir
-{:ok, sensor} =
-  Jido.Chat.Sensor.start_link(
-    client: client,
-    source: Jido.Chat.WhatsApp.Source,
-    emit: "jido.chat.**",
-    dispatch: {:pid, target: self()}
+client =
+  Client.new!(WhatsApp.adapter(),
+    id: "support-whatsapp",
+    config: [profile: "support"],
+    transport: Jido.Chat.WhatsApp.Transport.AmarulaClient
   )
 ```
 
-`Jido.Chat.WhatsApp.event_definitions/0` lists the facts it emits:
-`MessageReceived`, `ReactionAdded`, `ReactionRemoved` and
-`NormalizationFailed`. An item the adapter cannot map becomes a
-`NormalizationFailed` fact in the same delivery.
+Use Jido Chat functions for outbound work:
 
-## Operation support
+```elixir
+{:ok, sent} =
+  Jido.Chat.send_text(client, "15551234567@s.whatsapp.net", "Hello",
+    options: [profile: "support"]
+  )
 
-Native: `send_message`, `send_file`, `edit_message`, `delete_message`,
-`start_typing`, `fetch_metadata`, `add_reaction`, `remove_reaction` and
-`open_dm`. `Jido.Chat.capabilities/1` reports every other operation as
-unsupported, and calling one returns an `:unsupported` error without contacting
-WhatsApp. Media in received messages is described by an opaque resource
-reference; this branch does not download it.
+message_id = sent.data["result"]["id"]
 
-## Checks
+{:ok, _} =
+  Jido.Chat.add_reaction(
+    client,
+    "15551234567@s.whatsapp.net",
+    message_id,
+    "👍",
+    options: [profile: "support"]
+  )
+```
 
-Run `mix test`, `mix quality`, `mix coveralls` and `mix plumbline`. Live tests stay excluded by
-default and need `RUN_LIVE_WHATSAPP_TESTS=true`, `WHATSAPP_PROFILE` and
-`WHATSAPP_TEST_JID`. Run `mix docs` to build the API documentation.
+The native operations are message send, finite stream send, file send, edit,
+delete, typing, metadata, thread lookup, user lookup, media download, reaction
+add or remove, and direct-message lookup. All other operations return an
+explicit unsupported result without provider I/O.
+
+## Start inbound delivery
+
+Use the WhatsApp Source with a Jido Chat Sensor. The Sensor owns admission to
+the host Signal path. The Source starts one linked-device worker for the
+selected client and profile.
+
+```elixir
+children = [
+  {Jido.Chat.Sensor,
+   client: client,
+   source: WhatsApp.source(),
+   emit: "jido.chat.**",
+   options: [
+     profile: "support",
+     config: %{
+       profile: "support",
+       sync_history: false,
+       sync_full_history: false
+     }
+   ],
+   dispatch: {:pid, target: self()}}
+]
+
+Supervisor.start_link(children, strategy: :one_for_one)
+```
+
+Inbound provider values become validated message, edit, delete, reaction, or
+normalization-failure Signals. Credentials, QR data, provider structs, storage
+handles, process identifiers, media keys, and download URLs do not enter a
+Signal.
+
+## Pair a linked device
+
+The terminal pairing task is for local operator setup:
+
+```bash
+mix jido_chat_whatsapp.pair support
+```
+
+An application can use `Jido.Chat.WhatsApp.authenticate/3` for an owner-scoped
+pairing session. The host supplies its DynamicSupervisor, attempt identifier,
+opaque context, and private persistence callback. The host must authorize each
+request. A confirmation is valid only for the same owner and displayed account.
+
+Pairing state is temporary. Successful confirmation transfers the selected
+records to the host callback before the normal linked-device worker starts.
+
+## Storage and cleanup
+
+Amarula storage is explicit in the connection configuration. A host can use a
+custom Amarula storage module or the package split store. The split store keeps
+volatile protocol namespaces in Mnesia and sends durable requests to a private
+host callback.
+
+Clear one selected profile without opening a connection:
+
+```elixir
+Jido.Chat.WhatsApp.cleanup_connection(nil,
+  profile: "support",
+  storage: {MyStorage, state: state}
+)
+```
+
+For an opaque host binding, also supply the authorized `:sink_mfa` callback.
+Cleanup has a bounded timeout and does not report success after an uncertain
+timeout.
+
+## Media security
+
+Inbound media uses an authenticated, encrypted reference. The reference is
+scoped to one client profile and the linked device identity. Jido Chat Signals
+contain only the opaque reference. `Jido.Chat.download_file/3` resolves it
+through the selected connection and returns Base64 content.
+
+## Live validation
+
+Live validation is optional and can change a real account. Read
+`docs/preview_validation.md` before use. The default test command does not make
+provider calls.
+
+## License
+
+Apache-2.0. See `LICENSE`.

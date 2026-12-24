@@ -6,7 +6,6 @@ on:
   push:
     branches:
       - main
-      - release/v3
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -19,72 +18,12 @@ permissions:
 jobs:
   ci:
     name: CI
-    uses: agentjido/github-actions/.github/workflows/jido-ci.yml@v5
+    uses: agentjido/github-actions/.github/workflows/jido-ci.yml@v4
     secrets: inherit
     with:
       otp_versions: '["27", "28"]'
       elixir_versions: '["1.18", "1.19", "1.20"]'
       credo_command: mix credo --min-priority higher
-      # This branch uses an immutable Jido Chat Git revision.
       validate_hex_package: false
       docs_command: mix docs -f html
       test_command: mix test
-
-  preview-build:
-    name: Build Git-based preview
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    env:
-      MIX_ENV: prod
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: erlef/setup-beam@fc68ffb90438ef2936bbb3251622353b3dcb2f93 # v1.24.0
-        with:
-          otp-version: "28.3"
-          elixir-version: "1.19.5"
-      - name: Compile the preview with its locked dependencies
-        run: |
-          mix local.hex --force
-          mix local.rebar --force
-          mix deps.get --check-locked
-          mix compile --warnings-as-errors
-
-  plumbline:
-    name: Plumbline
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    env:
-      MIX_ENV: dev
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup Beam
-        uses: erlef/setup-beam@fc68ffb90438ef2936bbb3251622353b3dcb2f93 # v1.24.0
-        with:
-          otp-version: "29"
-          elixir-version: "1.20"
-
-      - name: Restore Mix and PLT caches
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
-        with:
-          path: |
-            deps
-            _build
-            priv/plts
-          key: ${{ runner.os }}-plumbline-otp29-elixir1.20-${{ hashFiles('mix.lock', 'mix.exs') }}
-          restore-keys: |
-            ${{ runner.os }}-plumbline-otp29-elixir1.20-
-
-      - name: Install dependencies
-        run: mix deps.get --check-locked
-
-      - name: Compile
-        run: mix compile --warnings-as-errors
-
-      # Reads saved evidence only. Live LLM reviews never run in CI.
-      - name: Assess with Plumbline
-        run: mix plumbline

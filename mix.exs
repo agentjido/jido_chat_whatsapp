@@ -2,7 +2,6 @@ defmodule Jido.Chat.WhatsApp.MixProject do
   use Mix.Project
 
   @version "0.1.0"
-  @jido_chat_ref "7652b6d74c4fc8170149ae1cfd08f981cfb1ea27"
   @source_url "https://github.com/agentjido/jido_chat_whatsapp"
   @description "WhatsApp linked-device adapter package for Jido.Chat"
 
@@ -29,7 +28,7 @@ defmodule Jido.Chat.WhatsApp.MixProject do
       dialyzer: [
         plt_local_path: "priv/plts/project.plt",
         plt_core_path: "priv/plts/core.plt",
-        plt_add_apps: [:mix]
+        plt_add_apps: [:mix, :ex_unit]
       ]
     ]
   end
@@ -49,39 +48,31 @@ defmodule Jido.Chat.WhatsApp.MixProject do
 
   def application do
     [
-      extra_applications: [:logger]
+      mod: {Jido.Chat.WhatsApp.Application, []},
+      extra_applications: [:logger, :mnesia]
     ]
   end
 
   defp elixirc_paths(:test), do: ["lib", "test/support"]
   defp elixirc_paths(_), do: ["lib"]
 
-  defp chat_dependency do
-    {:jido_chat, github: "agentjido/jido_chat", ref: @jido_chat_ref}
-  end
-
   defp deps do
     [
-      chat_dependency(),
       {:mdex, "~> 0.15.0", override: true},
-      {:amarula, "~> 0.5.0"},
-      {:protobuf, "~> 0.17.0"},
-      {:zoi, "~> 0.19.0"},
+      {:jido_chat, github: "agentjido/jido_chat", ref: "c0e1cf36e3ae3ca205427f8aa992951458915425"},
+      {:amarula, "~> 0.6.0"},
+      {:earmark_parser, "~> 1.4.46"},
+      {:protobuf, "~> 0.17.0", override: true},
       {:dotenvy, "~> 1.2"},
+      {:stream_data, "~> 1.1", only: :test},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:doctor, "~> 0.21", only: [:dev, :test], runtime: false},
       {:ex_doc, "~> 0.34", only: :dev, runtime: false},
       {:excoveralls, "~> 0.18", only: [:dev, :test]},
       {:git_hooks, "~> 0.8", only: [:dev, :test], runtime: false},
-      {:git_ops, "~> 2.9", only: :dev, runtime: false},
-      {:plumbline, "1.0.0-rc.1", only: plumbline_envs(), runtime: false}
+      {:git_ops, "~> 2.9", only: :dev, runtime: false}
     ]
-  end
-
-  # Plumbline requires Elixir 1.20. Keep the dependency in the lock on older versions.
-  defp plumbline_envs do
-    if Version.match?(System.version(), "~> 1.20"), do: [:dev, :test], else: []
   end
 
   defp aliases do
@@ -125,22 +116,8 @@ defmodule Jido.Chat.WhatsApp.MixProject do
         "CHANGELOG.md",
         "docs/whatsapp_adapter_plan.md",
         "docs/preview_validation.md",
+        "docs/adapter_contracts.md",
         "CONTRIBUTING.md"
-      ],
-      groups_for_modules: [
-        Adapter: [
-          Jido.Chat.WhatsApp,
-          Jido.Chat.WhatsApp.Adapter,
-          Jido.Chat.WhatsApp.Source,
-          Jido.Chat.WhatsApp.Message
-        ],
-        Transport: [
-          Jido.Chat.WhatsApp.Transport,
-          Jido.Chat.WhatsApp.Transport.AmarulaClient
-        ],
-        "Mix Tasks": [
-          Mix.Tasks.JidoChatWhatsapp.Pair
-        ]
       ]
     ]
   end
