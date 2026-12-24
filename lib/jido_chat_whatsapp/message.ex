@@ -151,7 +151,7 @@ defmodule Jido.Chat.WhatsApp.Message do
   def address_to_jid(%Amarula.Address{} = address) do
     case Amarula.Address.to_jid(address) do
       {:ok, jid} -> jid
-      {:error, :no_jid} -> nil
+      {:error, _reason} -> nil
     end
   end
 
@@ -218,6 +218,9 @@ defmodule Jido.Chat.WhatsApp.Message do
 
   defp text_for(type, content) when type in [:media, "media"] and is_map(content),
     do: map_get(content, [:caption, "caption"])
+
+  defp text_for(type, content) when type in [:edit, "edit"] and is_map(content),
+    do: map_get(content, [:text, "text"])
 
   defp text_for(_type, _content), do: nil
 
