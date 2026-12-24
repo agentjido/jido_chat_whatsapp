@@ -83,7 +83,8 @@ defmodule Jido.Chat.WhatsApp.Normalizer do
           "room_id" => event.channel_id,
           "message_id" => event.message_id,
           "actor_id" => event.user.user_id,
-          "reaction" => event.emoji
+          # WhatsApp removes a reaction with an empty emoji, so the removed value is unknown.
+          "reaction" => if(event.added, do: event.emoji)
         }
 
         signal(client, definition, event.channel_id, data)
@@ -135,7 +136,7 @@ defmodule Jido.Chat.WhatsApp.Normalizer do
   defp item_type(%Amarula.Msg{type: type}), do: type
   defp item_type(item) when is_map(item), do: item[:type] || item["type"]
   defp item_type(_), do: nil
-  defp map(%_{} = value), do: Map.from_struct(value)
+  defp map(%Amarula.Msg{} = msg), do: Message.to_payload(msg)
   defp map(value), do: value
   defp identity(%Amarula.Msg{id: id}), do: id
   defp identity(item) when is_map(item), do: item[:id] || item["id"] || digest(item)

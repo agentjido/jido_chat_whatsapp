@@ -7,6 +7,8 @@ defmodule Jido.Chat.WhatsApp.ConnectionWorker do
 
   @impl true
   def init(opts) do
+    # The Sensor stops this worker with an exit signal; trap it so the connection stops too.
+    Process.flag(:trap_exit, true)
     client = Keyword.fetch!(opts, :client)
     sensor = Keyword.fetch!(opts, :sensor)
     transport = Keyword.get(opts, :transport, client.transport)
@@ -27,4 +29,10 @@ defmodule Jido.Chat.WhatsApp.ConnectionWorker do
   end
 
   def handle_info(_event, state), do: {:noreply, state}
+
+  @impl true
+  def terminate(_reason, %{transport: transport, conn: conn}) do
+    if function_exported?(transport, :stop, 2), do: transport.stop(conn, [])
+    :ok
+  end
 end

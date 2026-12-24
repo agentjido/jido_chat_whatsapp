@@ -18,7 +18,7 @@ defmodule Jido.Chat.WhatsApp.Operations do
 
     with {:ok, conn} <- client.transport.resolve_conn(opts),
          {:ok, id} <- client.transport.send_text(conn, jid, data["text"], send_opts) do
-      message(id, jid, data["text"], "sent", data)
+      message(id, data["text"], "sent", data)
     end
   end
 
@@ -30,7 +30,7 @@ defmodule Jido.Chat.WhatsApp.Operations do
          {:ok, conn} <- client.transport.resolve_conn(opts),
          media_opts <- [caption: data["caption"], file_name: filename] |> Enum.reject(&is_nil(elem(&1, 1))),
          {:ok, id} <- client.transport.send_media(conn, jid, media_type, bytes, media_opts) do
-      message(id, jid, data["caption"] || "", "sent", data)
+      message(id, data["caption"] || "", "sent", data)
     end
   end
 
@@ -39,7 +39,7 @@ defmodule Jido.Chat.WhatsApp.Operations do
 
     with {:ok, conn} <- client.transport.resolve_conn(opts),
          {:ok, id} <- client.transport.send_edit(conn, {jid, data["message_id"], true}, data["text"]) do
-      message(id, jid, data["text"], "updated", data)
+      message(id, data["text"], "updated", data)
     end
   end
 
@@ -71,7 +71,7 @@ defmodule Jido.Chat.WhatsApp.Operations do
 
   defp call(:fetch_metadata, _client, data, _opts) do
     jid = to_jid(data["room_id"])
-    {:ok, %{"id" => jid, "room_id" => jid, "kind" => "conversation"}}
+    {:ok, %{"id" => jid, "kind" => if(String.ends_with?(jid, "@g.us"), do: "group", else: "direct")}}
   end
 
   defp call(:open_dm, _client, data, _opts),
@@ -79,9 +79,10 @@ defmodule Jido.Chat.WhatsApp.Operations do
 
   defp call(_, _, _, _), do: {:error, {:not_attempted, :unsupported}}
 
-  defp message(id, room, text, status, data) do
+  # Echo the requested room so a bare phone number still matches the request.
+  defp message(id, text, status, data) do
     result =
-      %{"id" => to_string(id), "room_id" => room, "text" => text, "status" => status}
+      %{"id" => to_string(id), "room_id" => data["room_id"], "text" => text, "status" => status}
       |> optional("reply_to_id", data["reply_to_id"])
 
     case Zoi.parse(Signal.Schemas.result(:message), result) do
