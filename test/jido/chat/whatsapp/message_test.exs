@@ -3,6 +3,7 @@ defmodule Jido.Chat.WhatsApp.MessageTest do
   use ExUnit.Case, async: true
 
   alias Amarula.Address
+  alias Jido.Chat.ReactionEvent
   alias Jido.Chat.WhatsApp.Message
 
   test "address_to_jid/1 handles common address shapes" do
@@ -139,7 +140,7 @@ defmodule Jido.Chat.WhatsApp.MessageTest do
   end
 
   test "reaction_event/1 supports map and tuple keys" do
-    assert {:ok, reaction} =
+    assert {:ok, %ReactionEvent{} = reaction} =
              Message.reaction_event(%{
                channel_jid: "15551234567@s.whatsapp.net",
                from_jid: "15557654321@s.whatsapp.net",
@@ -150,7 +151,7 @@ defmodule Jido.Chat.WhatsApp.MessageTest do
     assert reaction.message_id == "target-1"
     assert reaction.added == true
 
-    assert {:ok, removed} =
+    assert {:ok, %ReactionEvent{} = removed} =
              Message.reaction_event(%{
                channel_jid: "15551234567@s.whatsapp.net",
                from_jid: "15557654321@s.whatsapp.net",
@@ -161,7 +162,7 @@ defmodule Jido.Chat.WhatsApp.MessageTest do
     assert removed.message_id == "target-2"
     assert removed.added == false
 
-    assert {:ok, string_key} =
+    assert {:ok, %ReactionEvent{} = string_key} =
              Message.reaction_event(%{
                "channel_jid" => "15551234567@s.whatsapp.net",
                "type" => "reaction",
