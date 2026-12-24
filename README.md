@@ -10,6 +10,10 @@
 
 `jido_chat_whatsapp` is the WhatsApp linked-device adapter package for `jido_chat`.
 
+> **Legacy line.** This package is the maintained legacy line of the WhatsApp adapter. Future
+> adapter work has been consolidated into Jido Chat v3 in
+> [agentjido/jido_chat](https://github.com/agentjido/jido_chat).
+
 ## Release Status
 
 This package is a preview adapter for the Jido 1.x chat package release line.
