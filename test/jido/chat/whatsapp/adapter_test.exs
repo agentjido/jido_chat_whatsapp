@@ -30,6 +30,28 @@ defmodule Jido.Chat.WhatsApp.AdapterTest do
     assert Source.key(value, []) == Source.key(value, profile: "test-profile")
   end
 
+  defmodule DisconnectedTransport do
+    @moduledoc false
+    def resolve_conn(_opts), do: {:error, :connection_not_running}
+  end
+
+  @tag requirement: "a send to a bare phone number is reported as sent"
+  test "a bare phone number is sent and quoted as a user JID and echoed as requested" do
+    value = client()
+
+    assert {:ok, sent} = Chat.send_text(value, "15551234567", "hi", private() ++ [reply_to_id: "orig-1"])
+    assert sent.data["result"]["room_id"] == "15551234567"
+    assert_receive {:send_text, _, @room, "hi", opts}
+    assert opts[:quoted] == {@room, "orig-1", false}
+  end
+
+  test "a send without a running connection is reported as not attempted" do
+    value = Client.new!(Adapter, id: "whatsapp-offline", config: [profile: "p"], transport: DisconnectedTransport)
+
+    assert {:error, %Jido.Chat.Error{signal: failed}} = Chat.send_text(value, @room, "hi")
+    assert failed.data["outcome"] == "not_attempted"
+  end
+
   test "message, stream, edit, delete, typing, and reactions use the selected connection" do
     value = client()
 

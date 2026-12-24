@@ -42,7 +42,7 @@ defmodule Jido.Chat.WhatsApp.Operations do
            |> Keyword.put(:caption, render(data["caption"] || "", data["format"]))
            |> Keyword.put(:file_name, filename),
          {:ok, id} <- client.transport.send_media(conn, jid, media_kind, bytes, media_opts) do
-      message(id, jid, data["caption"] || "", data)
+      message(id, data["caption"] || "", data)
     end
   end
 
@@ -57,7 +57,7 @@ defmodule Jido.Chat.WhatsApp.Operations do
              {jid, data["message_id"], true},
              text
            ) do
-      message(id, jid, text, Map.put(data, "status", "updated"))
+      message(id, text, Map.put(data, "status", "updated"))
     end
   end
 
@@ -171,7 +171,7 @@ defmodule Jido.Chat.WhatsApp.Operations do
              text,
              SendOptions.text_transport_opts(send_opts)
            ) do
-      message(id, jid, text, data)
+      message(id, text, data)
     end
   end
 
@@ -190,8 +190,13 @@ defmodule Jido.Chat.WhatsApp.Operations do
     _ -> {:error, :invalid_options}
   end
 
-  defp resolve(client, send_opts),
-    do: client.transport.resolve_conn(SendOptions.conn_opts(send_opts))
+  # A send without a running connection never reached WhatsApp.
+  defp resolve(client, send_opts) do
+    case client.transport.resolve_conn(SendOptions.conn_opts(send_opts)) do
+      {:ok, conn} -> {:ok, conn}
+      {:error, reason} -> {:error, {:not_attempted, reason}}
+    end
+  end
 
   defp file_source(%{"content_base64" => content, "filename" => filename}) do
     case Base.decode64(content) do
@@ -202,12 +207,13 @@ defmodule Jido.Chat.WhatsApp.Operations do
 
   defp file_source(_), do: {:error, :invalid_file_source}
 
-  defp message(id, room_id, text, data) do
+  # Echo the requested room so a bare phone number still matches the request.
+  defp message(id, text, data) do
     result(
       :message,
       compact(%{
         "id" => identifier(id),
-        "room_id" => room_id,
+        "room_id" => data["room_id"],
         "text" => text,
         "status" => data["status"] || "sent",
         "thread_id" => data["thread_id"],
@@ -237,9 +243,12 @@ defmodule Jido.Chat.WhatsApp.Operations do
 
   defp jid(_), do: {:error, :invalid_room}
 
-  defp quoted(%{"reply_to_id" => id, "room_id" => room})
-       when is_binary(id) and id != "" and is_binary(room),
-       do: {room, id, false}
+  defp quoted(%{"reply_to_id" => id, "room_id" => room}) when is_binary(id) and id != "" do
+    case jid(room) do
+      {:ok, jid} -> {jid, id, false}
+      _ -> nil
+    end
+  end
 
   defp quoted(_), do: nil
   defp format("markdown"), do: :markdown
