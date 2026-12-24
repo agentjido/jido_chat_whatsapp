@@ -50,7 +50,7 @@ defmodule Jido.Chat.WhatsApp.Normalizer do
         "item_id" => "whatsapp:failure:" <> digest({provider_identity(item), index}),
         "delivery_id" => delivery_id,
         "code" =>
-          if(provider_kind(item) in ["message", "edit", "revoke", "reaction"],
+          if(provider_kind(item) in ["message", "media", "edit", "revoke", "reaction"],
             do: "invalid_item",
             else: "unsupported_item"
           ),

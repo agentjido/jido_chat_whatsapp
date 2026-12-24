@@ -166,6 +166,15 @@ defmodule Jido.Chat.WhatsApp.AdapterTest do
     assert failure.type == "jido.chat.normalization.failed"
   end
 
+  test "media that cannot be referenced fails as an invalid item, not an unsupported one" do
+    payload = %{id: "media-2", channel_jid: @room, type: :media, content: %{kind: :image, mimetype: "image/jpeg"}}
+
+    assert {:ok, %{signals: [failed]}} = Chat.normalize(client(), payload)
+    assert failed.type == Jido.Chat.Signal.NormalizationFailed.type()
+    assert failed.data["code"] == "invalid_item"
+    assert failed.data["provider_kind"] == "media"
+  end
+
   test "media normalization exposes only an opaque client-scoped reference" do
     value = client()
 
