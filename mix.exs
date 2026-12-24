@@ -74,8 +74,14 @@ defmodule Jido.Chat.WhatsApp.MixProject do
       {:ex_doc, "~> 0.34", only: :dev, runtime: false},
       {:excoveralls, "~> 0.18", only: [:dev, :test]},
       {:git_hooks, "~> 0.8", only: [:dev, :test], runtime: false},
-      {:git_ops, "~> 2.9", only: :dev, runtime: false}
+      {:git_ops, "~> 2.9", only: :dev, runtime: false},
+      {:plumbline, "1.0.0-rc.1", only: plumbline_envs(), runtime: false}
     ]
+  end
+
+  # Plumbline requires Elixir 1.20. Keep the dependency in the lock on older versions.
+  defp plumbline_envs do
+    if Version.match?(System.version(), "~> 1.20"), do: [:dev, :test], else: []
   end
 
   defp aliases do
@@ -120,6 +126,21 @@ defmodule Jido.Chat.WhatsApp.MixProject do
         "docs/whatsapp_adapter_plan.md",
         "docs/preview_validation.md",
         "CONTRIBUTING.md"
+      ],
+      groups_for_modules: [
+        Adapter: [
+          Jido.Chat.WhatsApp,
+          Jido.Chat.WhatsApp.Adapter,
+          Jido.Chat.WhatsApp.Source,
+          Jido.Chat.WhatsApp.Message
+        ],
+        Transport: [
+          Jido.Chat.WhatsApp.Transport,
+          Jido.Chat.WhatsApp.Transport.AmarulaClient
+        ],
+        "Mix Tasks": [
+          Mix.Tasks.JidoChatWhatsapp.Pair
+        ]
       ]
     ]
   end

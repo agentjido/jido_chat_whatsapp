@@ -12,6 +12,7 @@ defmodule Jido.Chat.WhatsApp do
   def adapter, do: Adapter
 
   @doc "Returns the incoming facts normalized by WhatsApp."
+  @spec event_definitions() :: [module()]
   def event_definitions do
     [
       Jido.Chat.Signal.MessageReceived,

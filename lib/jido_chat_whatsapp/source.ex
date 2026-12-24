@@ -19,6 +19,8 @@ defmodule Jido.Chat.WhatsApp.Source do
     Jido.Chat.WhatsApp.ConnectionWorker.start_link(Keyword.merge(opts, client: client, sensor: sensor))
   end
 
+  @doc "Normalizes one WhatsApp input and pushes its Signals to the Sensor."
+  @spec emit(Jido.Chat.Client.t(), GenServer.server(), term()) :: :ok | {:error, term()}
   def emit(client, sensor, input) do
     with {:ok, delivery} <- Jido.Chat.normalize(client, input),
          :ok <- Jido.Chat.Sensor.push(sensor, delivery.signals) do
