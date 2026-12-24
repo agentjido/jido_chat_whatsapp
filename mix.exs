@@ -61,7 +61,6 @@ defmodule Jido.Chat.WhatsApp.MixProject do
       {:jido_chat, github: "agentjido/jido_chat", ref: "5b6872c62a89fd38ee69d0f4b8bde7bb2b1f9c37"},
       {:amarula, "~> 0.6.6"},
       {:earmark_parser, "~> 1.4.46"},
-      {:protobuf, "~> 0.17.0", override: true},
       {:zoi, "~> 0.20.0"},
       {:dotenvy, "~> 1.1", only: [:test]},
       {:stream_data, "~> 1.1", only: :test},
