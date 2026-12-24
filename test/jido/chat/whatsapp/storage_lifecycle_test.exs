@@ -55,6 +55,8 @@ defmodule Jido.Chat.WhatsApp.StorageLifecycleTest do
     config: config,
     table: table
   } do
+    alias Jido.Chat.WhatsApp.Adapter
+
     # A paired device has persisted credentials before it receives media.
     :ok = Store.put(table, config.profile, :creds, :self, Amarula.Protocol.Auth.AuthUtils.init_auth_creds())
 
@@ -68,17 +70,8 @@ defmodule Jido.Chat.WhatsApp.StorageLifecycleTest do
 
     assert {:ok, conn} = AmarulaClient.connect(config, [])
     stored = :ets.tab2list(table)
-
-    client =
-      Jido.Chat.Client.new!(Jido.Chat.WhatsApp.Adapter,
-        id: "storage-media",
-        config: [profile: config.profile],
-        transport: AmarulaClient
-      )
-
-    assert {:ok, delivery} = Jido.Chat.normalize(client, payload, profile: config.profile)
-    [signal] = delivery.signals
-    reference = hd(signal.data["media"])["resource_ref"]["id"]
+    assert {:ok, incoming} = Adapter.transform_incoming(payload, profile: config.profile)
+    reference = hd(incoming.media).url
     assert :ets.tab2list(table) == stored
     assert :ok = AmarulaClient.stop(conn, [])
     assert {:ok, restored} = AmarulaClient.connect(config, [])
@@ -151,7 +144,7 @@ defmodule Jido.Chat.WhatsApp.StorageLifecycleTest do
   test "partial protocol startup failure leaves no registered connection", %{config: config, table: table} do
     :ets.insert(table, {:fail_second_read, true})
     assert {:error, _} = AmarulaClient.connect(config, [])
-    eventually(fn -> Amarula.whereis(config.profile) == nil end)
+    assert Amarula.whereis(config.profile) == nil
     assert DynamicSupervisor.count_children(Amarula.Supervisor.connections_supervisor()).active == 0
   end
 
@@ -162,7 +155,7 @@ defmodule Jido.Chat.WhatsApp.StorageLifecycleTest do
     assert :ok = AmarulaClient.logout(conn, [])
     assert :error = Store.get(table, config.profile, :session, "key")
     assert {:ok, "session"} = Store.get(table, "other", :session, "key")
-    eventually(fn -> Amarula.whereis(config.profile) == nil end)
+    assert Amarula.whereis(config.profile) == nil
   end
 
   @tag capture_log: true
@@ -222,7 +215,7 @@ defmodule Jido.Chat.WhatsApp.StorageLifecycleTest do
     assert_receive {:event, %{status: :failed}}
     refute_receive {:event, %{status: :connected}}
     assert ConnectionWorker.status(worker).qr == nil
-    eventually(fn -> Amarula.whereis(config.profile) == nil end)
+    assert Amarula.whereis(config.profile) == nil
   end
 
   test "reconnect rotates attempt, retains config, and stop releases ownership", %{config: config} do
@@ -239,7 +232,7 @@ defmodule Jido.Chat.WhatsApp.StorageLifecycleTest do
     send(worker, {:transport_event, old.attempt_id, :connection_update, %{connection: :open}})
     assert ConnectionWorker.status(worker).status == :connecting
     :ok = stop_supervised(ConnectionWorker)
-    eventually(fn -> Amarula.whereis(config.profile) == nil end)
+    assert Amarula.whereis(config.profile) == nil
   end
 
   @tag capture_log: true
@@ -256,14 +249,14 @@ defmodule Jido.Chat.WhatsApp.StorageLifecycleTest do
     assert :ok = ConnectionWorker.reconnect(worker)
     assert :ok = ConnectionWorker.logout(worker)
     assert ConnectionWorker.status(worker).status == :logged_out
-    eventually(fn -> Amarula.whereis(config.profile) == nil end)
+    assert Amarula.whereis(config.profile) == nil
   end
 
   test "adapter logout isolates a running sibling and preserves shutdown storage", %{
     config: config,
     table: table
   } do
-    alias Jido.Chat.WhatsApp.ConnectionWorker
+    alias Jido.Chat.WhatsApp.{Adapter, ConnectionWorker}
 
     workers =
       for suffix <- ["selected", "sibling"] do
@@ -282,12 +275,12 @@ defmodule Jido.Chat.WhatsApp.StorageLifecycleTest do
 
     [{selected, profile, _}, {sibling, sibling_profile, sibling_creds}] = workers
     sibling_conn = Amarula.whereis(sibling_profile)
-    assert :ok = ConnectionWorker.logout(selected)
+    assert :ok = Adapter.logout(selected)
     assert_receive {:event, %{status: :logged_out, profile: ^profile}}
     assert ConnectionWorker.status(selected).status == :logged_out
     assert :error = Store.get(table, profile, :creds, :self)
     assert :error = Store.get(table, profile, :session, "key")
-    eventually(fn -> Amarula.whereis(profile) == nil end)
+    assert Amarula.whereis(profile) == nil
     assert Process.alive?(sibling_conn)
     assert Amarula.whereis(sibling_profile) == sibling_conn
     assert ConnectionWorker.status(sibling).status == :connected
@@ -295,28 +288,28 @@ defmodule Jido.Chat.WhatsApp.StorageLifecycleTest do
     assert {:ok, "sibling"} = Store.get(table, sibling_profile, :session, "key")
 
     assert :ok = stop_supervised("sibling")
-    eventually(fn -> Amarula.whereis(sibling_profile) == nil end)
+    assert Amarula.whereis(sibling_profile) == nil
     assert {:ok, ^sibling_creds} = Store.get(table, sibling_profile, :creds, :self)
     assert {:ok, "sibling"} = Store.get(table, sibling_profile, :session, "key")
   end
 
   @tag capture_log: true
   test "adapter logout surfaces cleanup failure and allows explicit recovery", %{config: config, table: table} do
-    alias Jido.Chat.WhatsApp.ConnectionWorker
+    alias Jido.Chat.WhatsApp.{Adapter, ConnectionWorker}
 
     worker =
       start_worker(config, bridge_id: "adapter-logout", sink_mfa: lifecycle_sink(:event))
 
     :ok = Store.put(table, config.profile, :session, "key", "saved")
     :ets.insert(table, {:fail_clear, true})
-    assert {:error, :logout_failed} = ConnectionWorker.logout(worker)
+    assert {:error, :logout_failed} = Adapter.logout(worker)
     assert {:ok, "saved"} = Store.get(table, config.profile, :session, "key")
     refute_receive {:event, %{status: :logged_out}}
     refute ConnectionWorker.status(worker).status == :logged_out
 
     :ets.delete(table, :fail_clear)
     assert :ok = ConnectionWorker.reconnect(worker)
-    assert :ok = ConnectionWorker.logout(worker)
+    assert :ok = Adapter.logout(worker)
     assert_receive {:event, %{status: :logged_out}}
     assert :error = Store.get(table, config.profile, :session, "key")
   end
