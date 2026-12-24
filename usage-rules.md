@@ -1,5 +1,9 @@
 # Usage rules
 
+`jido_chat_whatsapp` adapts a WhatsApp linked device to `Jido.Chat` through Amarula.
+
+## Working rules
+
 - Create an explicit `Jido.Chat.Client` with the WhatsApp Adapter.
 - Select the linked-device profile in the client or operation options.
 - Use `Jido.Chat` functions for outbound requests.
@@ -12,3 +16,5 @@
 - Stop the Sensor to stop its linked-device worker.
 - Use explicit logout or cleanup only for the selected profile.
 - Keep live tests disabled unless a user authorizes a real account test.
+- Keep Amarula behind `Jido.Chat.WhatsApp.Transport`.
+- Run `mix test`, `mix quality`, `mix coveralls`, and `mix plumbline` before release work.

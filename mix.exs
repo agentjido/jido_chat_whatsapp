@@ -2,6 +2,8 @@ defmodule Jido.Chat.WhatsApp.MixProject do
   use Mix.Project
 
   @version "0.1.0"
+  # Jido Chat V3 before 257bb1b, the last core revision without consolidated adapters.
+  @jido_chat_ref "c0e1cf36e3ae3ca205427f8aa992951458915425"
   @source_url "https://github.com/agentjido/jido_chat_whatsapp"
   @description "WhatsApp linked-device adapter package for Jido.Chat"
 
@@ -59,7 +61,7 @@ defmodule Jido.Chat.WhatsApp.MixProject do
   defp deps do
     [
       {:mdex, "~> 0.15.0", override: true},
-      {:jido_chat, github: "agentjido/jido_chat", ref: "c0e1cf36e3ae3ca205427f8aa992951458915425"},
+      chat_dependency(),
       {:amarula, "~> 0.6.0"},
       {:earmark_parser, "~> 1.4.46"},
       {:protobuf, "~> 0.17.0", override: true},
@@ -71,8 +73,28 @@ defmodule Jido.Chat.WhatsApp.MixProject do
       {:ex_doc, "~> 0.34", only: :dev, runtime: false},
       {:excoveralls, "~> 0.18", only: [:dev, :test]},
       {:git_hooks, "~> 0.8", only: [:dev, :test], runtime: false},
-      {:git_ops, "~> 2.9", only: :dev, runtime: false}
+      {:git_ops, "~> 2.9", only: :dev, runtime: false},
+      {:plumbline, "1.0.0-rc.1", only: plumbline_envs(), runtime: false}
     ]
+  end
+
+  # Set JIDO_CHAT_PATH to develop against a local Jido Chat checkout.
+  defp chat_dependency do
+    case {Mix.env(), System.get_env("JIDO_CHAT_PATH")} do
+      {env, path} when env in [:dev, :test] and is_binary(path) and path != "" ->
+        {:jido_chat, path: Path.expand(path, __DIR__), override: true}
+
+      {env, _path} when env in [:dev, :test] ->
+        {:jido_chat, github: "agentjido/jido_chat", ref: @jido_chat_ref, override: true}
+
+      _ ->
+        {:jido_chat, "~> 3.0.0-dev"}
+    end
+  end
+
+  # Plumbline requires Elixir 1.20. Keep the dependency in the lock on older versions.
+  defp plumbline_envs do
+    if Version.match?(System.version(), "~> 1.20"), do: [:dev, :test], else: []
   end
 
   defp aliases do
@@ -118,6 +140,27 @@ defmodule Jido.Chat.WhatsApp.MixProject do
         "docs/preview_validation.md",
         "docs/adapter_contracts.md",
         "CONTRIBUTING.md"
+      ],
+      groups_for_modules: [
+        Adapter: [
+          Jido.Chat.WhatsApp,
+          Jido.Chat.WhatsApp.Adapter,
+          Jido.Chat.WhatsApp.Source,
+          Jido.Chat.WhatsApp.Message,
+          Jido.Chat.WhatsApp.MessageFormatter,
+          Jido.Chat.WhatsApp.SendOptions,
+          Jido.Chat.WhatsApp.AccountIdentity
+        ],
+        "Linked Device": [
+          Jido.Chat.WhatsApp.Connection,
+          Jido.Chat.WhatsApp.ConnectionWorker,
+          Jido.Chat.WhatsApp.PairingSession,
+          Jido.Chat.WhatsApp.Pairing.Request,
+          Jido.Chat.WhatsApp.Application
+        ],
+        Storage: [~r/^Jido\.Chat\.WhatsApp\.Storage\./],
+        Transport: [~r/^Jido\.Chat\.WhatsApp\.Transport/],
+        "Mix Tasks": [Mix.Tasks.JidoChatWhatsapp.Pair]
       ]
     ]
   end
