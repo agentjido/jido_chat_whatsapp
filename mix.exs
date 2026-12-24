@@ -58,11 +58,11 @@ defmodule Jido.Chat.WhatsApp.MixProject do
 
   defp deps do
     [
-      {:jido_chat, git: "https://github.com/jat10/jido_chat.git", branch: "feat/shared-pairing-capability"},
+      {:jido_chat, github: "agentjido/jido_chat", ref: "5b6872c62a89fd38ee69d0f4b8bde7bb2b1f9c37"},
       {:amarula, "~> 0.5.10"},
       {:earmark_parser, "~> 1.4.46"},
       {:protobuf, "~> 0.17.0", override: true},
-      {:zoi, "~> 0.18.11"},
+      {:zoi, "~> 0.20.0"},
       {:dotenvy, "~> 1.1", only: [:test]},
       {:stream_data, "~> 1.1", only: :test},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
