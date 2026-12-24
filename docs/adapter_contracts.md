@@ -577,7 +577,17 @@ corruption-as-miss behavior; strict failure guarantees require custom storage.
 
 ## Compatibility and remaining limitations
 
-The supported dependency floor is Amarula 0.5.10 and Jido.Chat 1.2.1.
+The supported dependencies are Amarula 0.6.6 or later and Jido.Chat pinned to
+the agentjido/jido_chat main commit in `mix.exs`, until a Hex release after 1.2.1
+ships the pairing contracts and audio roles.
+
+The `Transport` contract carries Amarula data shapes. Transports send
+`%Amarula.Msg{}` lists in `:messages_upsert` and `:history_sync` events, and the
+media callbacks take and return `%Amarula.Content.Media{}`, so a custom transport
+must produce and accept those structs. The 0.x line keeps this shape stable for
+existing transports and contributors; a transport-neutral contract belongs to the
+Jido Chat V3 adapter.
+
 Existing raw message normalization, outbound calls, bridge-derived profile names
 and file storage roots remain available. Custom transports may omit the new
 optional `account_identity/1`, `account_jids/1`, health and logout callbacks.
