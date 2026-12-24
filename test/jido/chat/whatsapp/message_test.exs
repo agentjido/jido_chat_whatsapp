@@ -183,6 +183,57 @@ defmodule Jido.Chat.WhatsApp.MessageTest do
     assert fallback.message_id == "target-4"
   end
 
+  test "to_payload/2 flattens message references and addresses inside content" do
+    reaction = %Amarula.Msg{
+      id: "r1",
+      channel: Address.pn("15551234567"),
+      type: :reaction,
+      content: %Amarula.Content.Reaction{key: {"15551234567@s.whatsapp.net", "m1", true}, emoji: "ok"},
+      raw: nil
+    }
+
+    payload = Message.to_payload(reaction)
+    assert payload.content == %{key: %{jid: "15551234567@s.whatsapp.net", id: "m1"}, emoji: "ok"}
+    assert payload.text == nil
+    assert payload.metadata == %{source: :amarula, forwarded: false, preview: nil}
+
+    other = %Amarula.Msg{
+      channel: Address.pn("15551234567"),
+      type: :other,
+      content: %{owner: Address.pn("15550000000"), refs: [{"a@g.us", "m2"}, {"a@g.us", "m3", false, "p@lid"}]},
+      raw: nil
+    }
+
+    assert Message.to_payload(other).content == %{
+             owner: "15550000000@s.whatsapp.net",
+             refs: [%{jid: "a@g.us", id: "m2"}, %{jid: "a@g.us", id: "m3"}]
+           }
+
+    assert Message.to_payload(%{other | content: nil}).content == nil
+    assert Message.to_payload(%{other | type: "text", content: "hi"}).content == "hi"
+  end
+
+  test "incoming_attrs/1 tolerates loosely typed fields" do
+    base = %{channel_jid: "15551234567@s.whatsapp.net", id: "m1"}
+
+    assert {:ok, attrs} = Message.incoming_attrs(Map.merge(base, %{type: 5, quoted: "q", timestamp: 1.5}))
+    assert attrs.metadata.message_type == :other
+    assert attrs.external_reply_to_id == nil
+    assert attrs.timestamp == 1.5
+
+    for {kind, expected} <- [{"sticker", :image}, {"video", :video}, {"hologram", :file}] do
+      content = %{"kind" => kind, "mimetype" => 42}
+      assert {:ok, %{media: [media]}} = Message.incoming_attrs(Map.merge(base, %{type: "media", content: content}))
+      assert media.kind == expected
+      assert media.media_type == nil
+    end
+
+    assert Message.address_to_jid(%Address{user: "", kind: :none}) == nil
+    assert Message.thread_id(nil) == nil
+    assert Message.thread_id("a@g.us") == "whatsapp:a@g.us"
+    assert {:error, :missing_reaction_target} = Message.reaction_event(%{content: "not a map"})
+  end
+
   test "reaction_event/1 rejects missing reaction targets" do
     assert {:error, :missing_reaction_target} =
              Message.reaction_event(%{

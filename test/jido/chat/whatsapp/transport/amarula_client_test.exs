@@ -68,6 +68,33 @@ defmodule Jido.Chat.WhatsApp.Transport.AmarulaClientTest do
     assert {:error, _reason} = AmarulaClient.send_media(conn, "15551234567@s.whatsapp.net", :image, "bytes", [])
   end
 
+  test "send failures return errors and log without their data" do
+    dead = spawn(fn -> :ok end)
+    ref = Process.monitor(dead)
+    assert_receive {:DOWN, ^ref, :process, ^dead, _}
+    jid = "15551234567@s.whatsapp.net"
+
+    log =
+      capture_log(fn ->
+        assert {:error, {:exit, _}} = AmarulaClient.send_text(dead, jid, "SECRET-TEXT-SENTINEL", [])
+        assert {:error, {:exit, _}} = AmarulaClient.send_media(dead, jid, :document, "SECRET-BYTES-SENTINEL", [])
+      end)
+
+    assert log =~ "WhatsApp send_text failed. Error data was redacted."
+    assert log =~ "WhatsApp send_media failed. Error data was redacted."
+    refute log =~ "SENTINEL"
+  end
+
+  test "renders QR codes and stops offline connections" do
+    assert {:ok, ascii} = AmarulaClient.render_qr("2@jido-test-qr", [])
+    assert is_binary(ascii) and ascii != ""
+
+    profile = :"jido_chat_whatsapp_stop_#{System.unique_integer([:positive])}"
+    {:ok, conn} = Amarula.Testing.start_offline(profile: profile, parent_pid: self(), frame_sink: self())
+    assert :ok = AmarulaClient.stop(conn, [])
+    assert {:error, :connection_not_running} = AmarulaClient.resolve_conn(profile: profile)
+  end
+
   test "download_media/1 downloads and decrypts media bytes" do
     previous_req_options = Application.get_env(:amarula, :req_options)
 
