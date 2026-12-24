@@ -12,60 +12,88 @@
 
 ## Release status
 
-This branch proposes version 0.2. It changes the public communication API.
-Use the immutable PR source commits for review and tests. The new Hex releases
-are not yet published. Production requires Chat 2.0 and compatible upstream
-Signal releases. The dependency helpers keep source pins in development and test.
-
-## Typed operations
-
-The application supplies private binding options and a provider room ID:
+This branch builds on a pinned Jido Chat v3 Git revision. Hex publication waits
+for a Jido Chat v3 release on Hex. Until then, depend on this repository by Git
+commit:
 
 ```elixir
-{:ok, binding} = Jido.Chat.bind(Jido.Chat.WhatsApp.Adapter, private_binding_options)
-request = Jido.Chat.Signal.SendMessage.new!(%{
-  "request_id" => "request-1",
-  "room_id" => provider_room_id,
-  "text" => "Hello"
-})
-{:ok, result} = Jido.Chat.execute(binding, request)
+{:jido_chat_whatsapp, github: "agentjido/jido_chat_whatsapp", ref: "COMMIT"}
 ```
 
-The result is an OperationCompleted or OperationFailed signal. Repeating an
-admitted request uses its saved result. Private tokens, clients and resources
-stay outside signal data. Unsupported operations return a defined typed result.
+## Link a device
 
-## Inbound delivery
+The adapter acts as a WhatsApp linked device through Amarula. Link an Amarula
+profile once by scanning a QR code in the terminal:
 
-Normalize one complete verified provider input unit with the configured binding:
+```sh
+mix jido_chat_whatsapp.pair sales --timeout 180
+```
+
+Amarula keeps the profile's credentials in its own storage. Keep QR data,
+pairing codes, profile storage and credentials out of logs, Signals and source
+control. Phone-code pairing is disabled.
+
+## Send messages
+
+Build an explicit client for one linked profile and call the `Jido.Chat`
+functions. A room ID is a WhatsApp JID, such as `15551234567@s.whatsapp.net`
+or `120363000000000000@g.us`. A bare phone number is treated as a user JID.
 
 ```elixir
-{:ok, delivery} = Jido.Chat.normalize_event(binding, verified_provider_input)
-{:ok, observations} = MyApp.Messaging.accept_delivery(delivery)
+client = Jido.Chat.Client.new!(Jido.Chat.WhatsApp.Adapter, id: "sales", config: [profile: "sales"])
+
+case Jido.Chat.send_text(client, "15551234567@s.whatsapp.net", "Hello") do
+  {:ok, completed} -> completed.data["result"]["id"]
+  {:error, %Jido.Chat.Error{code: code}} -> {:error, code}
+  {:error, %Jido.Chat.Errors.Contract{code: code}} -> {:error, code}
+end
 ```
 
-The Messaging instance owns runtime acceptance. Deliveries retain ordered facts
-and explicit item failures. Membership evidence does not create grants or start
-message handlers. A rejected listener sink follows the provider checkpoint rule.
-Configure protocol version 1 before starting provider listeners.
+Each call returns a completion Signal or an error. A `Jido.Chat.Error` carries
+a failure Signal whose `outcome` says whether WhatsApp may have received the
+request: `not_attempted` when no connection was running or the request was
+invalid, and `unknown` when the send itself failed. A
+`Jido.Chat.Errors.Contract` rejects invalid arguments before any work. The client's
+transport resolves the running connection for the profile, so start the
+inbound Source below (or another Amarula connection for the profile) first.
+
+`Jido.Chat.WhatsApp.Transport.AmarulaClient` is the default transport. Pass
+`transport: MyTransport` to `Jido.Chat.Client.new!/2` to use another
+implementation of `Jido.Chat.WhatsApp.Transport`, such as a test double.
+
+## Receive messages
+
+`Jido.Chat.WhatsApp.Source` is a push source for the shared
+`Jido.Chat.Sensor`. The Sensor starts one linked-device connection for the
+client's profile and stops it when the Sensor stops. Supervise the Sensor in
+your application:
+
+```elixir
+{:ok, sensor} =
+  Jido.Chat.Sensor.start_link(
+    client: client,
+    source: Jido.Chat.WhatsApp.Source,
+    emit: "jido.chat.**",
+    dispatch: {:pid, target: self()}
+  )
+```
+
+`Jido.Chat.WhatsApp.event_definitions/0` lists the facts it emits:
+`MessageReceived`, `ReactionAdded`, `ReactionRemoved` and
+`NormalizationFailed`. An item the adapter cannot map becomes a
+`NormalizationFailed` fact in the same delivery.
 
 ## Operation support
 
-Native: `send_message`, `send_file`, `edit_message`, `delete_message`, `start_typing`, `fetch_metadata`, `fetch_media`, `add_reaction`, `remove_reaction`, `open_dm`.
+Native: `send_message`, `send_file`, `edit_message`, `delete_message`,
+`start_typing`, `fetch_metadata`, `add_reaction`, `remove_reaction` and
+`open_dm`. `Jido.Chat.capabilities/1` reports every other operation as
+unsupported, and calling one returns an `:unsupported` error without contacting
+WhatsApp. Media in received messages is described by an opaque resource
+reference; this branch does not download it.
 
-Fallback: `post_message`, `fetch_thread`, `post_channel_message`, `stream`.
+## Checks
 
-All other operations are explicitly unsupported. See the frozen [adapter matrix](https://github.com/agentjido/jido_chat/blob/codex/public-signal-v3/docs/migration/adapter-matrix.json).
-
-## Provider setup
-
-WhatsApp uses linked devices through Amarula. Keep pairing codes, QR data, profile storage and credentials private. The Amarula dependency stays behind Jido.Chat.WhatsApp.Transport. Listener sink rejection retains the declared checkpoint and retry behavior.
-
-## Checks and migration
-
-Run `mix test` and `mix quality`. Live tests stay excluded by default. The fixed
-provider fixtures do not need credentials or live traffic.
-
-See the [migration guide](https://github.com/agentjido/jido_chat/blob/codex/public-signal-v3/docs/migration/MIGRATION_GUIDE.md)
-for API mappings, the complete runnable local example, limits, release order and
-rollback pins. Run `mix docs` to build this package's API documentation.
+Run `mix test`, `mix quality`, `mix coveralls` and `mix plumbline`. Live tests stay excluded by
+default and need `RUN_LIVE_WHATSAPP_TESTS=true`, `WHATSAPP_PROFILE` and
+`WHATSAPP_TEST_JID`. Run `mix docs` to build the API documentation.
