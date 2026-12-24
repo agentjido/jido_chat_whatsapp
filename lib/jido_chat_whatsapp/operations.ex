@@ -16,7 +16,7 @@ defmodule Jido.Chat.WhatsApp.Operations do
     jid = to_jid(data["room_id"])
     send_opts = optional([], :quoted, quoted_ref(data["reply_to_id"], jid))
 
-    with {:ok, conn} <- client.transport.resolve_conn(opts),
+    with {:ok, conn} <- connection(client, opts),
          {:ok, id} <- client.transport.send_text(conn, jid, data["text"], send_opts) do
       message(id, data["text"], "sent", data)
     end
@@ -27,7 +27,7 @@ defmodule Jido.Chat.WhatsApp.Operations do
     media_type = if data["media_kind"] == "image", do: :image, else: :document
 
     with {:ok, bytes, filename} <- file_source(data["source"]),
-         {:ok, conn} <- client.transport.resolve_conn(opts),
+         {:ok, conn} <- connection(client, opts),
          media_opts <- [caption: data["caption"], file_name: filename] |> Enum.reject(&is_nil(elem(&1, 1))),
          {:ok, id} <- client.transport.send_media(conn, jid, media_type, bytes, media_opts) do
       message(id, data["caption"] || "", "sent", data)
@@ -37,7 +37,7 @@ defmodule Jido.Chat.WhatsApp.Operations do
   defp call(:edit_message, client, data, opts) do
     jid = to_jid(data["room_id"])
 
-    with {:ok, conn} <- client.transport.resolve_conn(opts),
+    with {:ok, conn} <- connection(client, opts),
          {:ok, id} <- client.transport.send_edit(conn, {jid, data["message_id"], true}, data["text"]) do
       message(id, data["text"], "updated", data)
     end
@@ -46,14 +46,14 @@ defmodule Jido.Chat.WhatsApp.Operations do
   defp call(:delete_message, client, data, opts) do
     jid = to_jid(data["room_id"])
 
-    with {:ok, conn} <- client.transport.resolve_conn(opts),
+    with {:ok, conn} <- connection(client, opts),
          {:ok, _id} <- client.transport.send_revoke(conn, {jid, data["message_id"], true}) do
       {:ok, %{"acknowledged" => true}}
     end
   end
 
   defp call(:start_typing, client, data, opts) do
-    with {:ok, conn} <- client.transport.resolve_conn(opts),
+    with {:ok, conn} <- connection(client, opts),
          :ok <- client.transport.send_chatstate(conn, to_jid(data["room_id"]), :composing) do
       {:ok, %{"acknowledged" => true}}
     end
@@ -63,7 +63,7 @@ defmodule Jido.Chat.WhatsApp.Operations do
     jid = to_jid(data["room_id"])
     emoji = if operation == :add_reaction, do: data["reaction"], else: ""
 
-    with {:ok, conn} <- client.transport.resolve_conn(opts),
+    with {:ok, conn} <- connection(client, opts),
          {:ok, _id} <- client.transport.send_reaction(conn, {jid, data["message_id"], false}, emoji) do
       {:ok, %{"acknowledged" => true}}
     end
@@ -91,21 +91,29 @@ defmodule Jido.Chat.WhatsApp.Operations do
     end
   end
 
+  # Failures before a send reach WhatsApp are reported as not attempted.
+  defp connection(client, opts) do
+    case client.transport.resolve_conn(opts) do
+      {:ok, conn} -> {:ok, conn}
+      {:error, reason} -> {:error, {:not_attempted, reason}}
+    end
+  end
+
   defp file_source(%{"content_base64" => content, "filename" => filename}) do
     case Base.decode64(content) do
       {:ok, bytes} when byte_size(bytes) > 0 -> {:ok, bytes, filename}
-      _ -> {:error, :invalid_file_source}
+      _ -> {:error, {:not_attempted, :invalid_file_source}}
     end
   end
 
   defp file_source(%{"kind" => "file", "id" => path}) do
     case File.read(path) do
       {:ok, bytes} -> {:ok, bytes, Path.basename(path)}
-      {:error, reason} -> {:error, reason}
+      {:error, reason} -> {:error, {:not_attempted, reason}}
     end
   end
 
-  defp file_source(_), do: {:error, :invalid_file_source}
+  defp file_source(_), do: {:error, {:not_attempted, :invalid_file_source}}
   defp quoted_ref(nil, _), do: nil
   defp quoted_ref(id, jid), do: {id, jid}
 

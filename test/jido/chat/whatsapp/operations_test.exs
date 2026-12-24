@@ -50,6 +50,7 @@ defmodule Jido.Chat.WhatsApp.OperationsTest do
     %{client: client}
   end
 
+  @tag requirement: "a send to a bare phone number is reported as sent"
   test "adds the WhatsApp user server to bare phone numbers and quotes replies", %{client: client} do
     assert {:ok, sent} = Jido.Chat.send_text(client, "15551234567", "hello", reply_to_id: "orig-1")
 
@@ -114,10 +115,10 @@ defmodule Jido.Chat.WhatsApp.OperationsTest do
 
     missing = %{"kind" => "file", "id" => path <> ".missing"}
 
-    assert {:error, :enoent} =
+    assert {:error, {:not_attempted, :enoent}} =
              Operations.invoke(:send_file, client, request(%{"room_id" => @jid, "source" => missing}), [])
 
-    assert {:error, :invalid_file_source} =
+    assert {:error, {:not_attempted, :invalid_file_source}} =
              Operations.invoke(:send_file, client, request(%{"room_id" => @jid, "source" => %{}}), [])
   end
 
@@ -181,11 +182,11 @@ defmodule Jido.Chat.WhatsApp.OperationsTest do
              )
   end
 
-  test "returns the transport error when no connection can be resolved" do
+  test "reports a send without a running connection as not attempted" do
     client = Jido.Chat.Client.new!(Adapter, id: "whatsapp-noconn", transport: RecordingTransport)
 
-    assert {:error, :missing_profile} =
-             Operations.invoke(:send_message, client, request(%{"room_id" => @jid, "text" => "x"}), [])
+    assert {:error, %Jido.Chat.Error{signal: failed}} = Jido.Chat.send_text(client, @jid, "x")
+    assert failed.data["outcome"] == "not_attempted"
   end
 
   test "rejects a provider id that does not form a valid message result", %{client: client} do
